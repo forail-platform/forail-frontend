@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ShieldCheck, Loader2 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Anvil } from 'lucide-react'
 import { useAuthenticateWebAuthn } from '@/api/hooks/useWebAuthn'
+import { safeNext } from '@/api/client'
 
 /**
  * Interstitial shown after primary auth (form / OIDC) when the user's
@@ -13,6 +14,7 @@ import { useAuthenticateWebAuthn } from '@/api/hooks/useWebAuthn'
  */
 export function MfaChallenge() {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const auth = useAuthenticateWebAuthn()
 
   const handleVerify = () => {
@@ -21,7 +23,7 @@ export function MfaChallenge() {
       {
         onSuccess: (data) => {
           if (data?.mfa_satisfied || data?.logged_in) {
-            navigate('/')
+            navigate(safeNext(params.get('next')), { replace: true })
           }
         },
       },
