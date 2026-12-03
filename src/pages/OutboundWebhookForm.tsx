@@ -63,7 +63,10 @@ export function OutboundWebhookForm() {
       name,
       description,
       organization: organization ? Number(organization) : null,
-      url: targetUrl,
+      // The API field is target_url; `url` is the webhook's own read-only
+      // API link, so sending it left target_url empty and every save from
+      // this form was refused.
+      target_url: targetUrl,
       events,
       enabled,
       ssl_verify: sslVerify,
