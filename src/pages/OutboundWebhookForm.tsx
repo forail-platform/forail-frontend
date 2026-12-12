@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { ArrowLeft, Loader2 } from 'lucide-react'
+import { ArrowLeft, Loader2, Plus, X } from 'lucide-react'
 import { FormPageSkeleton } from '@/components/skeletons/FormPageSkeleton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -27,6 +27,35 @@ const EVENT_OPTIONS: { value: OutboundWebhookEventType; label: string }[] = [
   { value: 'workflow.failed', label: 'Workflow Failed' },
 ]
 
+/** What the API shows instead of a stored header value; sent back, it keeps the value. */
+export const MASKED = '$encrypted$'
+
+interface HeaderRow {
+  name: string
+  value: string
+  /** The value is stored on the server and was never sent to the browser. */
+  stored: boolean
+}
+
+export function headersFromApi(headers: Record<string, string> | undefined): HeaderRow[] {
+  return Object.keys(headers ?? {}).map((name) => ({ name, value: '', stored: true }))
+}
+
+/**
+ * The custom_headers object for the API. A stored header left blank is sent
+ * as the mask, which the backend reads as "keep what you have"; a header
+ * removed from the list is simply not sent, which removes it.
+ */
+export function headersForApi(rows: HeaderRow[]): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const row of rows) {
+    const name = row.name.trim()
+    if (!name) continue
+    out[name] = row.stored && row.value === '' ? MASKED : row.value
+  }
+  return out
+}
+
 export function OutboundWebhookForm() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -44,6 +73,7 @@ export function OutboundWebhookForm() {
   const [events, setEvents] = useState<OutboundWebhookEventType[]>(['job.succeeded', 'job.failed'])
   const [enabled, setEnabled] = useState(true)
   const [sslVerify, setSslVerify] = useState(true)
+  const [headers, setHeaders] = useState<HeaderRow[]>([])
 
   useEffect(() => {
     if (existing) {
@@ -54,6 +84,7 @@ export function OutboundWebhookForm() {
       setEvents(existing.events)
       setEnabled(existing.enabled)
       setSslVerify(existing.ssl_verify)
+      setHeaders(headersFromApi(existing.custom_headers))
     }
   }, [existing])
 
@@ -63,10 +94,14 @@ export function OutboundWebhookForm() {
       name,
       description,
       organization: organization ? Number(organization) : null,
-      url: targetUrl,
+      // The API field is target_url; `url` is the webhook's own read-only
+      // API link, so sending it left target_url empty and every save from
+      // this form was refused.
+      target_url: targetUrl,
       events,
       enabled,
       ssl_verify: sslVerify,
+      custom_headers: headersForApi(headers),
     }
 
     if (isEdit) {
@@ -172,6 +207,51 @@ export function OutboundWebhookForm() {
                 <Label htmlFor="ssl_verify">Verify SSL</Label>
               </div>
             </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle>Custom Headers</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              Sent with every delivery -- for example <code>Authorization</code> for a receiver that
+              wants a token. Stored values are never shown again; leave one blank to keep it.
+            </p>
+            {headers.map((row, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <Input
+                  aria-label={`Header ${i + 1} name`}
+                  value={row.name}
+                  placeholder="Authorization"
+                  onChange={e => setHeaders(hs => hs.map((h, j) => (j === i ? { ...h, name: e.target.value } : h)))}
+                />
+                <Input
+                  aria-label={`Header ${i + 1} value`}
+                  type="password"
+                  autoComplete="off"
+                  value={row.value}
+                  placeholder={row.stored ? 'unchanged' : 'value'}
+                  onChange={e => setHeaders(hs => hs.map((h, j) => (j === i ? { ...h, value: e.target.value } : h)))}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Remove header ${i + 1}`}
+                  onClick={() => setHeaders(hs => hs.filter((_, j) => j !== i))}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setHeaders(hs => [...hs, { name: '', value: '', stored: false }])}
+            >
+              <Plus className="mr-1 h-4 w-4" /> Add header
+            </Button>
           </CardContent>
         </Card>
 

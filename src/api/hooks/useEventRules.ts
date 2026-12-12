@@ -257,6 +257,37 @@ export function useOutboundWebhookDetail(id: string) {
   })
 }
 
+/**
+ * The key the webhook signs payloads with (X-Forail-Signature). Org admins
+ * only, so it is fetched when asked for rather than on page load.
+ */
+export function useOutboundWebhookKey(id: string, enabled: boolean) {
+  return useQuery<{ webhook_key: string }>({
+    queryKey: ['outbound_webhook_key', id],
+    queryFn: async () => {
+      const { data } = await api.get<{ webhook_key: string }>(`/outbound_webhooks/${id}/webhook_key/`)
+      return data
+    },
+    enabled: !!id && enabled,
+    retry: false,
+  })
+}
+
+export function useRotateOutboundWebhookKey(id: string) {
+  const queryClient = useQueryClient()
+
+  return useMutation<{ webhook_key: string }>({
+    mutationFn: async () => {
+      const { data } = await api.post<{ webhook_key: string }>(`/outbound_webhooks/${id}/webhook_key/`)
+      return data
+    },
+    onSuccess: () => {
+      toast.success('Signing key rotated')
+      queryClient.invalidateQueries({ queryKey: ['outbound_webhook_key', id] })
+    },
+  })
+}
+
 export function useCreateOutboundWebhook() {
   const queryClient = useQueryClient()
 

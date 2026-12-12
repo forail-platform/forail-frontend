@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { extractApiError } from './client'
+import { authRedirect, extractApiError, safeNext } from './client'
 
 describe('extractApiError', () => {
   it('extracts string data from axios error response', () => {
@@ -90,5 +90,40 @@ describe('extractApiErrorDirect (DRF flattening)', () => {
   it('handles object value', () => {
     const result = extractApiErrorDirect({ config: { key: 'val' } })
     expect(result).toBe('config: {"key":"val"}')
+  })
+})
+
+describe('authRedirect', () => {
+  it('sends an anonymous user to the login page', () => {
+    expect(authRedirect(401, {}, '/jobs')).toBe('/login')
+    expect(authRedirect(401, {}, '/login')).toBeNull()
+  })
+
+  it('sends a user who still owes a security key to the challenge, remembering the page', () => {
+    expect(authRedirect(403, { mfa_required: true, detail: 'x' }, '/inventories/4', '?tab=hosts')).toBe(
+      '/auth/mfa?next=%2Finventories%2F4%3Ftab%3Dhosts',
+    )
+  })
+
+  it('does not loop on the challenge page itself', () => {
+    expect(authRedirect(403, { mfa_required: true }, '/auth/mfa')).toBeNull()
+  })
+
+  it('leaves an ordinary 403 to the page that asked', () => {
+    expect(authRedirect(403, { detail: 'You do not have permission to perform this action.' }, '/jobs')).toBeNull()
+    expect(authRedirect(403, { mfa_required: 'true' }, '/jobs')).toBeNull()
+    expect(authRedirect(500, { mfa_required: true }, '/jobs')).toBeNull()
+  })
+})
+
+describe('safeNext', () => {
+  it('follows same-site paths', () => {
+    expect(safeNext('/inventories/4?tab=hosts')).toBe('/inventories/4?tab=hosts')
+  })
+
+  it('refuses anything that would leave the site or loop', () => {
+    for (const bad of [null, undefined, '', 'https://evil.example', '//evil.example', 'javascript:alert(1)', '/auth/mfa?next=/']) {
+      expect(safeNext(bad)).toBe('/')
+    }
   })
 })

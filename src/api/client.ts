@@ -10,14 +10,41 @@ const api = axios.create({
   },
 })
 
+export const MFA_PATH = '/auth/mfa'
+
+/**
+ * Where an authentication failure should send the browser, or null to stay.
+ *
+ * 401: not signed in -> the login page.
+ * 403 with `mfa_required`: signed in with a password, but an organization
+ * requires a security key -> the WebAuthn challenge, remembering the page
+ * so the user lands back on it. Before 2026-11 the backend never sent
+ * this and nothing here looked for it, so the challenge page was
+ * unreachable and a required key was never asked for.
+ */
+export function authRedirect(status: number | undefined, data: unknown, pathname: string, search = ''): string | null {
+  if (status === 401) {
+    return pathname === '/login' ? null : '/login'
+  }
+  if (status === 403 && data && typeof data === 'object' && (data as { mfa_required?: unknown }).mfa_required === true) {
+    if (pathname === MFA_PATH) return null
+    return `${MFA_PATH}?next=${encodeURIComponent(pathname + search)}`
+  }
+  return null
+}
+
+/** Only same-site paths are followed after the challenge; anything else goes home. */
+export function safeNext(next: string | null | undefined): string {
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith(MFA_PATH)) return '/'
+  return next
+}
+
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      const currentPath = window.location.pathname
-      if (currentPath !== '/login') {
-        window.location.href = '/login'
-      }
+    const target = authRedirect(error.response?.status, error.response?.data, window.location.pathname, window.location.search)
+    if (target) {
+      window.location.href = target
     }
     return Promise.reject(error)
   },
