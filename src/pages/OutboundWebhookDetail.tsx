@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { ArrowLeft, Pencil, Trash2, Send } from 'lucide-react'
+import { ArrowLeft, Pencil, Trash2, Send, KeyRound, RefreshCw, Copy } from 'lucide-react'
 import { DetailPageSkeleton } from '@/components/skeletons/DetailPageSkeleton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,8 @@ import {
   useOutboundWebhookDetail,
   useDeleteOutboundWebhook,
   useTestOutboundWebhook,
+  useOutboundWebhookKey,
+  useRotateOutboundWebhookKey,
 } from '@/api/hooks/useEventRules'
 import { formatRelativeTime } from '@/lib/utils'
 
@@ -17,10 +19,13 @@ export function OutboundWebhookDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [showDelete, setShowDelete] = useState(false)
+  const [showKey, setShowKey] = useState(false)
 
   const { data: webhook, isLoading } = useOutboundWebhookDetail(id!)
   const deleteMutation = useDeleteOutboundWebhook(id!)
   const testMutation = useTestOutboundWebhook(id!)
+  const keyQuery = useOutboundWebhookKey(id!, showKey)
+  const rotateKeyMutation = useRotateOutboundWebhookKey(id!)
 
   if (isLoading) return <DetailPageSkeleton />
 
@@ -138,6 +143,46 @@ export function OutboundWebhookDetail() {
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader><CardTitle>Signing Key</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          <p className="text-sm text-muted-foreground">
+            Every delivery carries <code>X-Forail-Signature: sha256=&lt;HMAC of the body&gt;</code>.
+            Give this key to the receiver so it can check that a request came from Forail.
+          </p>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 rounded bg-muted px-3 py-2 text-sm font-mono" data-testid="outbound-webhook-key">
+              {!showKey
+                ? '••••••••••••••••••••'
+                : keyQuery.isError
+                  ? 'Only organization admins can see the signing key.'
+                  : (keyQuery.data?.webhook_key ?? '...')}
+            </code>
+            <Button variant="outline" size="sm" aria-label="Show signing key" onClick={() => setShowKey(!showKey)}>
+              <KeyRound className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label="Copy signing key"
+              disabled={!keyQuery.data}
+              onClick={() => keyQuery.data && navigator.clipboard.writeText(keyQuery.data.webhook_key)}
+            >
+              <Copy className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label="Rotate signing key"
+              onClick={() => rotateKeyMutation.mutate()}
+              disabled={rotateKeyMutation.isPending}
+            >
+              <RefreshCw className="h-4 w-4" />
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
       {webhook.last_error && (
         <Card>
